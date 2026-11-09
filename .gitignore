@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# TLS Certificates and Private Keys
+nginx/certs/*
+!nginx/certs/.gitkeep
+
+# Local Certificate Authority
+rootCA.pem
+rootCA-key.pem
+
+# Logs
+*.log
+logs/
+
+# Runtime Data
+data/
+ollama-data/
+
+# IDE
+.vscode/
+.idea/
+
+# OS Files
+.DS_Store
+Thumbs.db
+
