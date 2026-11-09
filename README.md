@@ -10,7 +10,7 @@ network defense system using WAF and Local LLM.
 - Analyze security logs using a local LLM
 - Develop an automated defense feedback loop
 
-## Week 1 Architecture
+## Architecture
 
 Client
   |
