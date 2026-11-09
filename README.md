@@ -5,20 +5,10 @@ network defense system using WAF and Local LLM.
 
 ## Project Objectives
 
-- Build a vulnerable web application
 - Implement an HTTPS reverse proxy
 - Integrate a Web Application Firewall
 - Analyze security logs using a local LLM
 - Develop an automated defense feedback loop
-
-## Technology Stack
-
-- Ubuntu Server 24.04 LTS
-- Docker Engine
-- Docker Compose
-- Python FastAPI
-- Nginx
-- mkcert
 
 ## Week 1 Architecture
 
@@ -30,7 +20,7 @@ Nginx Reverse Proxy
   |
   | HTTP (Docker Internal Network)
   v
-FastAPI Web Application
+DVPWA
 
 ## Requirements
 
@@ -80,7 +70,7 @@ docker compose ps
 
 docker compose exec nginx nginx -t
 
-curl https://localhost:8443/health
+curl https://localhost:8443/
 ```
 
 ## Security Warning
