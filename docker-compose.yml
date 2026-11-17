@@ -20,10 +20,43 @@ services:
       - ./nginx/certs:/etc/nginx/certs:ro
 
     depends_on:
-      - sqli
+      - waf
 
     networks:
       - frontend_network
+      - nginx_waf_network
+
+
+  # ========================================
+  # DEDICATED WAF
+  # ========================================
+
+  waf:
+    image: owasp/modsecurity-crs:3.3.10-nginx-202608131208
+
+    container_name: lab-waf
+
+    restart: unless-stopped
+
+    environment:
+      BACKEND: "http://sqli:8080"
+      PORT: "8080"
+      SERVER_NAME: "waf"
+      MODSEC_RULE_ENGINE: "On"
+      MODSEC_AUDIT_ENGINE: "On"
+      MODSEC_AUDIT_LOG: "/dev/stdout"
+      MODSEC_AUDIT_LOG_FORMAT: "JSON"
+      MODSEC_AUDIT_LOG_TYPE: "Serial"
+      ACCESSLOG: "/dev/stdout"
+      ERRORLOG: "/dev/stderr"
+      BLOCKING_PARANOIA: "1"
+
+    depends_on:
+      - sqli
+
+    networks:
+      - nginx_waf_network
+      - waf_app_network
 
 
   # ========================================
@@ -47,7 +80,7 @@ services:
       wait-for postgres:5432 -- python run.py
 
     networks:
-      - frontend_network
+      - waf_app_network
       - backend_network
 
 
@@ -148,6 +181,12 @@ networks:
   backend_network:
     driver: bridge
     internal: true
+
+  nginx_waf_network:
+    driver: bridge
+
+  waf_app_network:
+    driver: bridge
 
 
 # ==========================================

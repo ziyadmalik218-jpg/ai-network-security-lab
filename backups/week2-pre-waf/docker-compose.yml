@@ -1,0 +1,161 @@
+services:
+
+  # ========================================
+  # NGINX REVERSE PROXY
+  # ========================================
+
+  nginx:
+    image: nginx:stable-alpine
+
+    container_name: lab-nginx
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8443:443"
+
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+
+    depends_on:
+      - sqli
+
+    networks:
+      - frontend_network
+
+
+  # ========================================
+  # DVPWA WEB APPLICATION
+  # ========================================
+
+  sqli:
+    build:
+      context: ./dvpwa
+      dockerfile: Dockerfile.app
+
+    container_name: lab-dvpwa
+
+    restart: unless-stopped
+
+    depends_on:
+      - postgres
+      - redis
+
+    command: >
+      wait-for postgres:5432 -- python run.py
+
+    networks:
+      - frontend_network
+      - backend_network
+
+
+  # ========================================
+  # POSTGRESQL DATABASE
+  # ========================================
+
+  postgres:
+    build:
+      context: ./dvpwa
+      dockerfile: Dockerfile.db
+
+    container_name: lab-postgres
+
+    restart: unless-stopped
+
+    networks:
+      - backend_network
+
+
+  # ========================================
+  # REDIS
+  # ========================================
+
+  redis:
+    image: redis:alpine
+
+    container_name: lab-redis
+
+    restart: unless-stopped
+
+    networks:
+      - backend_network
+
+
+  # ========================================
+  # OLLAMA (LOCAL LLM)
+  # ========================================
+
+  ollama:
+    image: ollama/ollama
+
+    container_name: lab-ollama
+
+    restart: unless-stopped
+
+    volumes:
+      - ollama-data:/root/.ollama
+
+    networks:
+      - frontend_network
+
+
+  # ========================================
+  # ATTACKER BOT (BASELINE + AGENTIC AI)
+  # ========================================
+
+  attacker-bot:
+    build:
+      context: ./attacker
+
+    container_name: lab-attacker
+
+    restart: unless-stopped
+
+    tty: true
+
+    environment:
+      - TARGET_BASE_URL=https://nginx
+      - VERIFY_TLS=false
+      - OLLAMA_URL=http://ollama:11434/api/generate
+      - OLLAMA_MODEL=qwen2.5:1.5b
+      - LOG_FILE=/data/attack_results.jsonl
+      - UNBLOCKED_FILE=/data/unblocked_payloads.jsonl
+      - DISCOVERED_FILE=/data/discovered_targets.json
+      - AGENT_MEMORY_FILE=/data/agent_memory.jsonl
+
+    volumes:
+      - attack-data:/data
+
+    depends_on:
+      - nginx
+      - ollama
+
+    networks:
+      - frontend_network
+
+
+# ==========================================
+# DOCKER NETWORKS
+# ==========================================
+
+networks:
+
+  frontend_network:
+    driver: bridge
+
+  backend_network:
+    driver: bridge
+    internal: true
+
+
+# ==========================================
+# DOCKER VOLUMES
+# ==========================================
+
+volumes:
+
+  ollama-data:
+
+  attack-data:
