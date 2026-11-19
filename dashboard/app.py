@@ -1,9 +1,12 @@
 import os, json, html
 from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from urllib.parse import urlparse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 DATA_FILE = os.getenv("LOG_FILE", "/data/attack_results.jsonl")
 PORT = int(os.getenv("DASH_PORT", "8050"))
+TZ_OFFSET_HOURS = int(os.getenv("TZ_OFFSET_HOURS", "7"))  # WIB = UTC+7
 
 STATUS_COLORS = {
     "BLOCKED": "#1f9d55", "ALLOWED": "#e3342f", "EXPLOITED": "#b91c1c",
@@ -24,6 +27,21 @@ def load_rows():
             except json.JSONDecodeError:
                 continue
     return rows
+
+def to_local(ts):
+    """Timestamp dicatat attacker dalam UTC; tampilkan dalam WIB."""
+    try:
+        dt = datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S") + timedelta(hours=TZ_OFFSET_HOURS)
+        return dt.strftime("%d/%m %H:%M:%S")
+    except Exception:
+        return ts or ""
+
+def target_path(r):
+    try:
+        p = urlparse(r.get("url", "")).path
+        return p or "/"
+    except Exception:
+        return "/"
 
 def build_page():
     rows = load_rows()
@@ -54,20 +72,45 @@ def build_page():
             f"<span>{pct:.0f}%</span></div></td></tr>"
         )
 
+    by_tp = defaultdict(lambda: Counter())
+    for r in rows:
+        key = (target_path(r), r.get("param", "-"))
+        by_tp[key][r.get("result", "UNKNOWN")] += 1
+
+    tp_rows = ""
+    for (path, param) in sorted(by_tp):
+        c = by_tp[(path, param)]
+        tot = sum(c.values())
+        b = c.get("BLOCKED", 0)
+        lolos = c.get("ALLOWED", 0) + c.get("EXPLOITED", 0)
+        pct = (b / tot * 100) if tot else 0
+        tp_rows += (
+            f"<tr><td>{html.escape(path)}</td>"
+            f"<td>{html.escape(str(param))}</td>"
+            f"<td style='text-align:right'>{b}</td>"
+            f"<td style='text-align:right'>{lolos}</td>"
+            f"<td style='text-align:right'>{tot}</td>"
+            f"<td><div class='bar'><div class='fill' style='width:{pct:.0f}%'></div>"
+            f"<span>{pct:.0f}%</span></div></td></tr>"
+        )
+    if not tp_rows:
+        tp_rows = "<tr><td colspan='6' style='text-align:center;color:#888'>Belum ada data.</td></tr>"
+
     recent = rows[-25:][::-1]
     rec_rows = ""
     for r in recent:
         st = r.get("result", "UNKNOWN")
         color = STATUS_COLORS.get(st, "#6b7280")
         rec_rows += (
-            f"<tr><td>{html.escape(str(r.get('timestamp','')))}</td>"
+            f"<tr><td>{html.escape(to_local(str(r.get('timestamp',''))))}</td>"
             f"<td><span class='pill' style='background:{color}'>{html.escape(st)}</span></td>"
             f"<td>{html.escape(str(r.get('category','')))}</td>"
+            f"<td>{html.escape(target_path(r))}</td>"
             f"<td>{html.escape(str(r.get('param','')))}</td>"
             f"<td style='text-align:right'>{html.escape(str(r.get('status_code','')))}</td></tr>"
         )
     if not rows:
-        rec_rows = "<tr><td colspan='5' style='text-align:center;color:#888'>Belum ada data serangan. Jalankan attacker_bot.py terlebih dahulu.</td></tr>"
+        rec_rows = "<tr><td colspan='6' style='text-align:center;color:#888'>Belum ada data serangan. Jalankan attacker_bot.py terlebih dahulu.</td></tr>"
 
     return f"""<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
@@ -92,7 +135,7 @@ def build_page():
  footer{{color:#64748b;font-size:12px;text-align:center;padding:18px}}
 </style></head><body>
 <header><h1>Attacker Dashboard &mdash; AI-Enhanced Network Defense</h1>
-<span>Menyegarkan otomatis tiap 5 detik &middot; sumber: hasil serangan attacker</span></header>
+<span>Menyegarkan otomatis tiap 5 detik &middot; waktu dalam WIB &middot; sumber: hasil serangan attacker</span></header>
 <div class='wrap'>
  <div class='cards'>
   <div class='card'><div class='num'>{total}</div><div class='lbl'>Total serangan</div></div>
@@ -102,8 +145,10 @@ def build_page():
  </div>
  <h2>Per jenis serangan</h2>
  <table><tr><th>Jenis</th><th style='text-align:right'>Diblokir</th><th style='text-align:right'>Lolos</th><th style='text-align:right'>Total</th><th>Tingkat blokir</th></tr>{cat_rows}</table>
+ <h2>Per sasaran dan parameter</h2>
+ <table><tr><th>Sasaran (URL)</th><th>Parameter</th><th style='text-align:right'>Diblokir</th><th style='text-align:right'>Lolos</th><th style='text-align:right'>Total</th><th>Tingkat blokir</th></tr>{tp_rows}</table>
  <h2>25 serangan terakhir</h2>
- <table><tr><th>Waktu</th><th>Status</th><th>Jenis</th><th>Parameter</th><th style='text-align:right'>Kode</th></tr>{rec_rows}</table>
+ <table><tr><th>Waktu (WIB)</th><th>Status</th><th>Jenis</th><th>Sasaran (URL)</th><th>Parameter</th><th style='text-align:right'>Kode</th></tr>{rec_rows}</table>
 </div>
 <footer>APP_ERROR (aplikasi error 500): {app_err} &middot; halaman ini hanya dapat diakses dari laptop ini (127.0.0.1)</footer>
 </body></html>"""
