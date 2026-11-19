@@ -169,6 +169,31 @@ services:
       - frontend_network
 
 
+  # ========================================
+  # ATTACK DASHBOARD (READ-ONLY VIEWER)
+  # ========================================
+
+  dashboard:
+    build:
+      context: ./dashboard
+
+    container_name: lab-dashboard
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8050:8050"
+
+    environment:
+      - LOG_FILE=/data/attack_results.jsonl
+
+    volumes:
+      - attack-data:/data
+
+    networks:
+      - frontend_network
+
+
 # ==========================================
 # DOCKER NETWORKS
 # ==========================================
