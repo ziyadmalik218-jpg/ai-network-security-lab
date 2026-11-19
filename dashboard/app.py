@@ -72,6 +72,30 @@ def build_page():
             f"<span>{pct:.0f}%</span></div></td></tr>"
         )
 
+    by_src = defaultdict(lambda: Counter())
+    for r in rows:
+        src = r.get("source") or ("agentic" if r.get("mutated") else "baseline")
+        by_src[src][r.get("result", "UNKNOWN")] += 1
+
+    SRC_LABEL = {"baseline": "Baseline (payload dasar)", "agentic": "Agentic (variasi AI)"}
+    src_rows = ""
+    for src in sorted(by_src):
+        c = by_src[src]
+        tot = sum(c.values())
+        b = c.get("BLOCKED", 0)
+        lolos = c.get("ALLOWED", 0) + c.get("EXPLOITED", 0)
+        pct = (b / tot * 100) if tot else 0
+        src_rows += (
+            f"<tr><td>{html.escape(SRC_LABEL.get(src, src))}</td>"
+            f"<td style='text-align:right'>{b}</td>"
+            f"<td style='text-align:right'>{lolos}</td>"
+            f"<td style='text-align:right'>{tot}</td>"
+            f"<td><div class='bar'><div class='fill' style='width:{pct:.0f}%'></div>"
+            f"<span>{pct:.0f}%</span></div></td></tr>"
+        )
+    if not src_rows:
+        src_rows = "<tr><td colspan='5' style='text-align:center;color:#888'>Belum ada data.</td></tr>"
+
     by_tp = defaultdict(lambda: Counter())
     for r in rows:
         key = (target_path(r), r.get("param", "-"))
@@ -101,16 +125,19 @@ def build_page():
     for r in recent:
         st = r.get("result", "UNKNOWN")
         color = STATUS_COLORS.get(st, "#6b7280")
+        src = r.get("source") or ("agentic" if r.get("mutated") else "baseline")
+        src_short = "Agentic" if src == "agentic" else "Baseline"
         rec_rows += (
             f"<tr><td>{html.escape(to_local(str(r.get('timestamp',''))))}</td>"
             f"<td><span class='pill' style='background:{color}'>{html.escape(st)}</span></td>"
+            f"<td>{html.escape(src_short)}</td>"
             f"<td>{html.escape(str(r.get('category','')))}</td>"
             f"<td>{html.escape(target_path(r))}</td>"
             f"<td>{html.escape(str(r.get('param','')))}</td>"
             f"<td style='text-align:right'>{html.escape(str(r.get('status_code','')))}</td></tr>"
         )
     if not rows:
-        rec_rows = "<tr><td colspan='6' style='text-align:center;color:#888'>Belum ada data serangan. Jalankan attacker_bot.py terlebih dahulu.</td></tr>"
+        rec_rows = "<tr><td colspan='7' style='text-align:center;color:#888'>Belum ada data serangan. Jalankan attacker_bot.py terlebih dahulu.</td></tr>"
 
     return f"""<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
@@ -143,12 +170,14 @@ def build_page():
   <div class='card'><div class='num' style='color:#e3342f'>{allowed+exploited}</div><div class='lbl'>Lolos</div></div>
   <div class='card'><div class='num' style='color:#fbb040'>{block_rate:.0f}%</div><div class='lbl'>Tingkat blokir</div></div>
  </div>
+ <h2>Baseline vs Agentic (AI)</h2>
+ <table><tr><th>Sumber serangan</th><th style='text-align:right'>Diblokir</th><th style='text-align:right'>Lolos</th><th style='text-align:right'>Total</th><th>Tingkat blokir</th></tr>{src_rows}</table>
  <h2>Per jenis serangan</h2>
  <table><tr><th>Jenis</th><th style='text-align:right'>Diblokir</th><th style='text-align:right'>Lolos</th><th style='text-align:right'>Total</th><th>Tingkat blokir</th></tr>{cat_rows}</table>
  <h2>Per sasaran dan parameter</h2>
  <table><tr><th>Sasaran (URL)</th><th>Parameter</th><th style='text-align:right'>Diblokir</th><th style='text-align:right'>Lolos</th><th style='text-align:right'>Total</th><th>Tingkat blokir</th></tr>{tp_rows}</table>
  <h2>25 serangan terakhir</h2>
- <table><tr><th>Waktu (WIB)</th><th>Status</th><th>Jenis</th><th>Sasaran (URL)</th><th>Parameter</th><th style='text-align:right'>Kode</th></tr>{rec_rows}</table>
+ <table><tr><th>Waktu (WIB)</th><th>Status</th><th>Sumber</th><th>Jenis</th><th>Sasaran (URL)</th><th>Parameter</th><th style='text-align:right'>Kode</th></tr>{rec_rows}</table>
 </div>
 <footer>APP_ERROR (aplikasi error 500): {app_err} &middot; halaman ini hanya dapat diakses dari laptop ini (127.0.0.1)</footer>
 </body></html>"""
