@@ -1,0 +1,107 @@
+{
+  "unique_id": "179516457192.925918",
+  "timestamp": "Fri Nov 20 08:49:31 2026",
+  "uri": "/?file=../../../../etc/passwd",
+  "status": 403,
+  "interrupted": true,
+  "messages": [
+    {
+      "rule_id": "930100",
+      "message": "Path Traversal Attack (/../)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-930-APPLICATION-ATTACK-LFI.conf"
+    },
+    {
+      "rule_id": "930110",
+      "message": "Path Traversal Attack (/../)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-930-APPLICATION-ATTACK-LFI.conf"
+    },
+    {
+      "rule_id": "930110",
+      "message": "Path Traversal Attack (/../)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-930-APPLICATION-ATTACK-LFI.conf"
+    },
+    {
+      "rule_id": "930120",
+      "message": "OS File Access Attempt",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-930-APPLICATION-ATTACK-LFI.conf"
+    },
+    {
+      "rule_id": "932160",
+      "message": "Remote Command Execution: Unix Shell Code Found",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-932-APPLICATION-ATTACK-RCE.conf"
+    },
+    {
+      "rule_id": "949110",
+      "message": "Inbound Anomaly Score Exceeded (Total Score: 30)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-949-BLOCKING-EVALUATION.conf"
+    }
+  ]
+}
+{
+  "unique_id": "179516457145.595828",
+  "timestamp": "Fri Nov 20 08:49:31 2026",
+  "uri": "/?cmd=%3Bcat%20%2Fetc%2Fpasswd",
+  "status": 403,
+  "interrupted": true,
+  "messages": [
+    {
+      "rule_id": "930120",
+      "message": "OS File Access Attempt",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-930-APPLICATION-ATTACK-LFI.conf"
+    },
+    {
+      "rule_id": "932100",
+      "message": "Remote Command Execution: Unix Command Injection",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-932-APPLICATION-ATTACK-RCE.conf"
+    },
+    {
+      "rule_id": "932160",
+      "message": "Remote Command Execution: Unix Shell Code Found",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-932-APPLICATION-ATTACK-RCE.conf"
+    },
+    {
+      "rule_id": "949110",
+      "message": "Inbound Anomaly Score Exceeded (Total Score: 15)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-949-BLOCKING-EVALUATION.conf"
+    }
+  ]
+}
+{
+  "unique_id": "179516457237.590121",
+  "timestamp": "Fri Nov 20 08:49:32 2026",
+  "uri": "/?page=../../../../etc/passwd",
+  "status": 403,
+  "interrupted": true,
+  "messages": [
+    {
+      "rule_id": "930100",
+      "message": "Path Traversal Attack (/../)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-930-APPLICATION-ATTACK-LFI.conf"
+    },
+    {
+      "rule_id": "930110",
+      "message": "Path Traversal Attack (/../)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-930-APPLICATION-ATTACK-LFI.conf"
+    },
+    {
+      "rule_id": "930110",
+      "message": "Path Traversal Attack (/../)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-930-APPLICATION-ATTACK-LFI.conf"
+    },
+    {
+      "rule_id": "930120",
+      "message": "OS File Access Attempt",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-930-APPLICATION-ATTACK-LFI.conf"
+    },
+    {
+      "rule_id": "932160",
+      "message": "Remote Command Execution: Unix Shell Code Found",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-932-APPLICATION-ATTACK-RCE.conf"
+    },
+    {
+      "rule_id": "949110",
+      "message": "Inbound Anomaly Score Exceeded (Total Score: 30)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-949-BLOCKING-EVALUATION.conf"
+    }
+  ]
+}

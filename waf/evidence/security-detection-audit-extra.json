@@ -1,0 +1,90 @@
+{
+  "unique_id": "179516443780.222173",
+  "timestamp": "Fri Nov 20 08:47:17 2026",
+  "uri": "/?id=1%27+OR+%271%27%3d%271",
+  "user_agent": "curl/8.5.0",
+  "status": 403,
+  "interrupted": true,
+  "messages": [
+    {
+      "rule_id": "942100",
+      "message": "SQL Injection Attack Detected via libinjection",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-942-APPLICATION-ATTACK-SQLI.conf"
+    },
+    {
+      "rule_id": "949110",
+      "message": "Inbound Anomaly Score Exceeded (Total Score: 5)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-949-BLOCKING-EVALUATION.conf"
+    }
+  ]
+}
+{
+  "unique_id": "179516457110.831596",
+  "timestamp": "Fri Nov 20 08:49:31 2026",
+  "uri": "/?id=1%27%20OR%201%3D1--",
+  "user_agent": "curl/8.5.0",
+  "status": 403,
+  "interrupted": true,
+  "messages": [
+    {
+      "rule_id": "942100",
+      "message": "SQL Injection Attack Detected via libinjection",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-942-APPLICATION-ATTACK-SQLI.conf"
+    },
+    {
+      "rule_id": "949110",
+      "message": "Inbound Anomaly Score Exceeded (Total Score: 5)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-949-BLOCKING-EVALUATION.conf"
+    }
+  ]
+}
+{
+  "unique_id": "179516457185.957341",
+  "timestamp": "Fri Nov 20 08:49:31 2026",
+  "uri": "/?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+  "user_agent": "curl/8.5.0",
+  "status": 403,
+  "interrupted": true,
+  "messages": [
+    {
+      "rule_id": "941100",
+      "message": "XSS Attack Detected via libinjection",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-941-APPLICATION-ATTACK-XSS.conf"
+    },
+    {
+      "rule_id": "941110",
+      "message": "XSS Filter - Category 1: Script Tag Vector",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-941-APPLICATION-ATTACK-XSS.conf"
+    },
+    {
+      "rule_id": "941160",
+      "message": "NoScript XSS InjectionChecker: HTML Injection",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-941-APPLICATION-ATTACK-XSS.conf"
+    },
+    {
+      "rule_id": "949110",
+      "message": "Inbound Anomaly Score Exceeded (Total Score: 15)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-949-BLOCKING-EVALUATION.conf"
+    }
+  ]
+}
+{
+  "unique_id": "179516457225.458270",
+  "timestamp": "Fri Nov 20 08:49:32 2026",
+  "uri": "/",
+  "user_agent": "sqlmap/1.8",
+  "status": 403,
+  "interrupted": true,
+  "messages": [
+    {
+      "rule_id": "913100",
+      "message": "Found User-Agent associated with security scanner",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-913-SCANNER-DETECTION.conf"
+    },
+    {
+      "rule_id": "949110",
+      "message": "Inbound Anomaly Score Exceeded (Total Score: 5)",
+      "file": "/etc/modsecurity.d/owasp-crs/rules/REQUEST-949-BLOCKING-EVALUATION.conf"
+    }
+  ]
+}

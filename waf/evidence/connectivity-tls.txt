@@ -1,0 +1,25 @@
+=== CON-001: HTTP Redirect ===
+Fri Nov 20 09:16:30 UTC 2026
+HTTP/1.1 301 Moved Permanently
+Server: nginx
+Date: Fri, 20 Nov 2026 09:16:30 GMT
+Content-Type: text/html
+Content-Length: 162
+Connection: keep-alive
+Location: https://lab.test:8443/
+Access-Control-Allow-Headers: *
+
+
+=== CON-002: HTTPS Access ===
+Fri Nov 20 09:16:30 UTC 2026
+HTTP/2 200
+server: nginx
+date: Fri, 20 Nov 2026 09:16:30 GMT
+content-type: text/html; charset=utf-8
+content-length: 1184
+access-control-allow-headers: *
+
+
+=== CON-003: Backend Connectivity ===
+Fri Nov 20 09:16:30 UTC 2026
+HTTP Status: 200

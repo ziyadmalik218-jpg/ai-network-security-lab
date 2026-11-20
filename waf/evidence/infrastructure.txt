@@ -1,0 +1,24 @@
+=== INF-001: Docker Compose Status ===
+Fri Nov 20 09:18:14 UTC 2026
+NAME           IMAGE                                             COMMAND                  SERVICE    CREATED          STATUS                    PORTS
+lab-dvpwa      ai-network-security-lab-sqli                      "wait-for postgres:5…"   sqli       2 days ago       Up 2 hours
+lab-postgres   ai-network-security-lab-postgres                  "docker-entrypoint.s…"   postgres   4 days ago       Up 2 hours                5432/tcp
+lab-redis      redis:alpine                                      "docker-entrypoint.s…"   redis      4 days ago       Up 2 hours                6379/tcp
+lab-waf        owasp/modsecurity-crs:3.3.10-nginx-202608131208   "/docker-entrypoint.…"   waf        34 minutes ago   Up 34 minutes (healthy)   127.0.0.1:8080->8080/tcp, 127.0.0.1:8443->8443/tcp
+
+=== INF-002: Nginx Version ===
+nginx version: nginx/1.30.4
+
+=== INF-003: ModSecurity and CRS ===
+2026/11/20 09:18:15 [notice] 1298#1298: ModSecurity-nginx v1.0.4 (rules loaded inline/local/remote: 0/929/0)
+2026/11/20 09:18:15 [notice] 1298#1298: libmodsecurity3 version 3.0.16
+modsecurity on;
+modsecurity_rules_file /etc/modsecurity.d/setup.conf;
+
+=== INF-004: WAF Environment ===
+MODSEC_RULE_ENGINE=On
+BLOCKING_PARANOIA=1
+MODSEC_AUDIT_ENGINE=On
+
+=== INF-005: Restart Count ===
+RestartCount=0
