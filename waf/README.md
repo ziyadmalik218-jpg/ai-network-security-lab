@@ -4,7 +4,9 @@
 
 This directory contains the technical documentation and testing evidence for the Web Application Firewall implementation in the AI-Enhanced Automated Network Defense project.
 
-The WAF uses ModSecurity v3 integrated with OWASP Core Rule Set (CRS) 3.3.10 to inspect incoming HTTP requests and block detected malicious traffic.
+The WAF uses Nginx integrated with ModSecurity v3 and OWASP Core Rule Set (CRS) 3.3.10 to inspect incoming HTTP requests and block detected malicious traffic.
+
+The WAF operates as a reverse proxy, TLS termination point, and security inspection layer between external clients and the DVPWA backend.
 
 ## Architecture
 
@@ -12,19 +14,17 @@ The request processing flow is:
 
 ```text
 Client
-  |
-  | HTTPS :8443
-  v
-Nginx (TLS Termination)
-  |
-  | HTTP :8080
-  v
-ModSecurity + OWASP CRS
-  |
-  | HTTP :8080
-  v
+   |
+   | HTTPS :8443
+   v
+Nginx + ModSecurity + OWASP CRS
+   |
+   | HTTP :8080
+   v
 DVPWA Backend
 ```
+
+Nginx handles TLS termination and HTTP request forwarding, while ModSecurity and OWASP CRS inspect incoming requests before they reach the backend application.
 
 ## Technology Stack
 
@@ -33,9 +33,11 @@ DVPWA Backend
 | WAF Engine | ModSecurity v3 |
 | Ruleset | OWASP CRS 3.3.10 |
 | WAF Container | `owasp/modsecurity-crs:3.3.10-nginx-202608131208` |
-| Reverse Proxy | Nginx Stable Alpine |
+| Reverse Proxy | Nginx 1.30.4 (integrated in WAF container) |
+| ModSecurity Connector | 1.0.4 |
 | Backend | DVPWA |
 | Deployment | Docker Compose |
+| TLS Termination | Nginx |
 | Audit Logging | JSON via Docker stdout |
 
 ## Implementation Configuration
@@ -49,6 +51,8 @@ DVPWA Backend
 
 The current deployment operates in Blocking Mode.
 
+The WAF container integrates Nginx and ModSecurity, eliminating the need for a separate reverse proxy container.
+
 ## Documentation
 
 | Document | Description |
@@ -60,38 +64,52 @@ The current deployment operates in Blocking Mode.
 
 ## Initial Validation Results
 
-Six attack scenarios were evaluated:
+Six attack categories were evaluated using seven test requests:
 
-1. SQL Injection
+1. SQL Injection (two payload variations)
 2. Cross-Site Scripting (XSS)
 3. Path Traversal
 4. Command Injection
 5. Local File Inclusion (LFI)
 6. Security Scanner User-Agent Detection
 
-All six scenarios were detected in DetectionOnly mode and returned HTTP 403 in Blocking Mode.
+The scenarios were evaluated in DetectionOnly and Blocking Mode.
 
-Normal application requests continued to return HTTP 200.
+In DetectionOnly Mode, the WAF inspected incoming requests and recorded detection events without enforcing request blocking.
 
-These findings represent initial validation under controlled laboratory conditions, not comprehensive security assurance.
+In Blocking Mode, all tested attack requests were detected and blocked, returning HTTP 403 responses.
+
+Normal application connectivity was also validated, with the backend returning HTTP 200 through the WAF.
+
+These findings represent validation under controlled laboratory conditions, not comprehensive security assurance.
 
 ## Directory Structure
 
 ```text
 waf/
 ├── README.md
-├── config/
-├── rules/
-├── logs/
 ├── documentation/
-└── evidence/
+│   ├── architecture.md
+│   ├── implementation.md
+│   └── testing-methodology.md
+├── evidence/
+│   ├── connectivity-tls.txt
+│   ├── infrastructure.txt
+│   ├── security-blocking.txt
+│   ├── security-detection-audit-extra.json
+│   ├── security-detection-audit.json
+│   └── test-results.md
+└── rules/
+    └── .gitkeep
 ```
 
 ## Log Integration
 
 ModSecurity audit logs are configured in JSON format and written to Docker standard output.
 
-These structured security events can serve as input for downstream security analysis and future LLM integration.
+The audit events contain structured information, including transaction identifiers, triggered rules, anomaly scores, HTTP status, and blocking decisions.
+
+These structured security events can serve as input for downstream security analysis and future Python Daemon Log Analyzer integration.
 
 LLM integration is outside the scope of this WAF implementation.
 

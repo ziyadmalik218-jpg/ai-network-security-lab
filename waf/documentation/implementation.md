@@ -1,235 +1,288 @@
-# WAF Implementation Documentation
+# WAF Implementation
 
 ## 1. Implementation Overview
 
-The Web Application Firewall (WAF) is implemented using ModSecurity v3 integrated with the OWASP Core Rule Set (CRS) 3.3.10.
+The Web Application Firewall (WAF) is implemented using the OWASP ModSecurity CRS Nginx container.
 
-The deployment uses Docker Compose and an Nginx reverse proxy. Nginx terminates incoming HTTPS connections and forwards HTTP requests to the WAF service for inspection before reaching the DVPWA backend application.
+The implementation integrates Nginx, ModSecurity v3, and OWASP Core Rule Set (CRS) 3.3.10 within a single Docker container.
 
-The WAF implementation is configured in `docker-compose.yml`, while reverse proxy and TLS settings are maintained in `nginx/nginx.conf`.
+Nginx handles incoming HTTP and HTTPS connections, TLS termination, and reverse proxy functionality. ModSecurity inspects incoming requests using OWASP CRS rules before forwarding permitted traffic to the DVPWA backend.
+
+The WAF is deployed using Docker Compose and communicates with the backend application through a dedicated Docker network.
+
+The current configuration operates in Blocking Mode.
 
 ## 2. Technology and Version
 
-| Component | Configuration |
+The implementation uses the following components:
+
+| Component | Technology / Version |
 |---|---|
-| WAF Engine | ModSecurity v3 |
-| WAF Image | `owasp/modsecurity-crs:3.3.10-nginx-202608131208` |
+| WAF Container Image | `owasp/modsecurity-crs:3.3.10-nginx-202608131208` |
+| Web Server | Nginx 1.30.4 |
+| ModSecurity Connector | 1.0.4 |
+| ModSecurity Engine | v3.0.16 |
 | OWASP CRS | 3.3.10 |
-| Reverse Proxy | Nginx Stable Alpine |
-| Backend | DVPWA (`sqli`) |
-| Deployment | Docker Compose |
+| Backend Application | DVPWA |
+| Backend Runtime | Python |
+| Container Orchestration | Docker Compose |
+| Audit Logging | JSON via Docker stdout |
+
+Nginx and ModSecurity operate within the same WAF container. A separate Nginx reverse proxy container is not required.
 
 ## 3. ModSecurity Configuration
 
-The WAF service is defined in `docker-compose.yml`.
+ModSecurity is enabled through the WAF container environment variables defined in `docker-compose.yml`.
 
 ### 3.1 Backend and Listener
 
-| Parameter | Value | Description |
+The backend and listener configuration uses the following environment variables:
+
+| Variable | Value | Description |
 |---|---|---|
 | `BACKEND` | `http://sqli:8080` | Backend application address |
-| `PORT` | `8080` | WAF HTTP listener |
-| `SERVER_NAME` | `waf` | WAF server name |
-| `BLOCKING_PARANOIA` | `1` | OWASP CRS paranoia level |
+| `PORT` | `8080` | HTTP listener port |
+| `SERVER_NAME` | `lab.test` | Configured server name |
+| `SSL_PORT` | `8443` | HTTPS listener port |
+
+The WAF forwards permitted requests to the DVPWA service using the Docker Compose service name `sqli`.
 
 ### 3.2 Rule Engine
 
-The implementation uses:
+The ModSecurity rule engine is configured using:
 
-```yaml
-MODSEC_RULE_ENGINE: "On"
-```
-
-This enables active request blocking when ModSecurity determines that a request violates the configured security rules and blocking criteria.
-
-Two operating modes were used during validation:
-
-- **DetectionOnly:** Requests are inspected and logged without being blocked.
-- **On (Blocking Mode):** Requests that meet the blocking criteria are rejected.
+| Variable | Value | Description |
+|---|---|---|
+| `MODSEC_RULE_ENGINE` | `On` | Enables request blocking |
+| `BLOCKING_PARANOIA` | `1` | OWASP CRS paranoia level |
 
 The current deployment uses Blocking Mode.
 
+During initial validation, DetectionOnly Mode was also used to evaluate rule detection without actively blocking incoming requests.
+
+The rule engine can be configured through the `MODSEC_RULE_ENGINE` environment variable:
+
+- `DetectionOnly`: Inspects requests and generates security events without enforcing ModSecurity blocking.
+- `On`: Enables request inspection and blocking based on configured rules and anomaly score thresholds.
+
 ### 3.3 Anomaly Score Configuration
 
-The configured OWASP CRS parameters are:
+The implementation uses OWASP CRS anomaly scoring to evaluate detected request patterns.
 
-| Parameter | Value |
-|---|---:|
-| Inbound anomaly score threshold | 5 |
-| Paranoia level | 1 |
+The configured inbound anomaly score threshold is 5.
 
-The WAF evaluates applicable rule matches and their anomaly scores. A request reaching the configured inbound threshold is blocked in Blocking Mode.
+Requests reaching or exceeding the configured threshold are subject to blocking decisions when the rule engine operates in Blocking Mode.
+
+The configured paranoia level is 1, providing the baseline detection configuration for the laboratory implementation.
 
 ## 4. Audit Logging Configuration
 
-The WAF audit logging configuration is:
+ModSecurity audit logging is enabled through the following environment variables:
 
-```yaml
-MODSEC_AUDIT_ENGINE: "On"
-MODSEC_AUDIT_LOG: "/dev/stdout"
-MODSEC_AUDIT_LOG_FORMAT: "JSON"
-MODSEC_AUDIT_LOG_TYPE: "Serial"
-ACCESSLOG: "/dev/stdout"
-ERRORLOG: "/dev/stderr"
-```
+| Variable | Value | Description |
+|---|---|---|
+| `MODSEC_AUDIT_ENGINE` | `On` | Enables audit logging |
+| `MODSEC_AUDIT_LOG` | `/dev/stdout` | Audit log destination |
+| `MODSEC_AUDIT_LOG_FORMAT` | `JSON` | Structured JSON output |
+| `MODSEC_AUDIT_LOG_TYPE` | `Serial` | Serial audit log format |
+| `ACCESSLOG` | `/dev/stdout` | Nginx access log destination |
+| `ERRORLOG` | `/dev/stderr` | Nginx error log destination |
 
-The configuration provides:
+Audit events are written to Docker standard output and can be retrieved using Docker container logs.
 
-- Audit logging enabled.
-- JSON-formatted audit records.
-- Serial audit log format.
-- Audit output directed to container standard output.
-- Access and error logs directed to standard output and standard error.
+The structured JSON audit events provide information such as:
 
-Logs can be retrieved using Docker Compose:
+- Transaction identifiers.
+- Triggered rule IDs.
+- Anomaly scores.
+- HTTP response status.
+- Request interruption status.
+- Blocking-related information.
 
-```bash
-docker compose logs waf
-```
-
-The JSON audit output can serve as a potential input for downstream security analysis and future LLM integration.
-
-Raw audit logs should be reviewed and sanitized before being shared or committed to a repository.
+These events can be used for downstream security monitoring and integration with the Python Daemon Log Analyzer.
 
 ## 5. Nginx Reverse Proxy Configuration
 
-Nginx is configured in `nginx/nginx.conf`.
+Nginx is integrated into the WAF container and configured to handle incoming HTTP and HTTPS traffic.
+
+The custom Nginx configuration template is maintained at:
+
+`nginx/templates/conf.d/default.conf.template`
+
+The template is mounted into the WAF container through Docker Compose.
 
 ### 5.1 WAF Upstream
 
-```nginx
-upstream waf_backend {
-    server waf:8080;
-}
-```
+The WAF uses the configured backend address:
 
-The upstream directs application traffic to the WAF service through the Docker network.
+`http://sqli:8080`
+
+The `sqli` hostname refers to the DVPWA service within the Docker Compose network.
+
+Permitted requests are forwarded to the backend application through the dedicated `waf_app_network`.
 
 ### 5.2 HTTP to HTTPS Redirection
 
-```nginx
-server {
-    listen 80;
-    server_name lab.test;
+HTTP-to-HTTPS redirection is enabled through the following environment variables:
 
-    return 301 https://$host:8443$request_uri;
-}
-```
+| Variable | Value |
+|---|---|
+| `NGINX_ALWAYS_TLS_REDIRECT` | `on` |
+| `NGINX_PORT_IN_REDIRECT` | `on` |
 
-HTTP requests are redirected to the HTTPS endpoint exposed on host port 8443.
+HTTP requests received through port 8080 are redirected to HTTPS.
+
+The HTTPS endpoint is exposed through host port 8443.
 
 ### 5.3 TLS Termination
 
-```nginx
-server {
-    listen 443 ssl;
-    server_name lab.test;
+TLS termination is handled by Nginx within the WAF container.
 
-    ssl_certificate /etc/nginx/certs/lab.test.pem;
-    ssl_certificate_key /etc/nginx/certs/lab.test-key.pem;
+The certificate configuration uses:
 
-    ssl_protocols TLSv1.2 TLSv1.3;
-}
-```
+| Variable | Value |
+|---|---|
+| `SSL_PORT` | `8443` |
+| `SSL_CERT_FILE` | `/etc/nginx/certs/lab.test.pem` |
+| `SSL_CERT_KEY_FILE` | `/etc/nginx/certs/lab.test-key.pem` |
+| `SSL_OCSP_STAPLING` | `off` |
 
-TLS termination takes place at Nginx. The subsequent connection from Nginx to the WAF uses HTTP within the Docker network.
+The certificate directory is mounted from the local repository:
+
+`./nginx/certs:/etc/nginx/certs:ro`
+
+The certificates are local laboratory certificates and are not committed to the repository.
+
+Each team member must generate or provide their own local certificates before starting the WAF service.
 
 ### 5.4 Reverse Proxy and Forwarded Headers
 
-```nginx
-location / {
-    proxy_pass http://waf_backend;
+Nginx operates as the reverse proxy between clients and the DVPWA backend.
 
-    proxy_http_version 1.1;
+The request processing sequence is:
 
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-Host $http_host;
-    proxy_set_header X-Forwarded-Port 8443;
-}
-```
+1. Nginx receives the incoming connection.
+2. HTTPS connections undergo TLS termination.
+3. ModSecurity inspects the request using OWASP CRS.
+4. Requests permitted by the WAF are forwarded to the DVPWA backend.
+5. The backend response is returned through Nginx to the client.
 
-These headers provide request and connection context to downstream services.
+The custom Nginx configuration template defines the reverse proxy behavior and backend forwarding configuration.
 
 ## 6. Docker Network Integration
 
-The WAF participates in two Docker networks:
+The WAF is connected to two Docker networks:
 
-- `nginx_waf_network`: Communication between Nginx and WAF.
-- `waf_app_network`: Communication between WAF and DVPWA.
+| Network | Connected Services | Purpose |
+|---|---|---|
+| `frontend_network` | WAF, Ollama, Attacker Bot | Frontend component communication |
+| `waf_app_network` | WAF, DVPWA | WAF-to-application communication |
+| `backend_network` | DVPWA, PostgreSQL, Redis | Internal application and backend communication |
 
-The backend application also connects to `backend_network`, which is configured as an internal Docker network.
+The `backend_network` is configured with `internal: true`.
 
-This network arrangement separates frontend proxy communication, WAF inspection, and backend application connectivity.
+This network configuration separates backend services from direct frontend connectivity.
+
+The WAF communicates with DVPWA through `waf_app_network`, while DVPWA communicates with PostgreSQL and Redis through `backend_network`.
 
 ## 7. Deployment Procedure
 
-The core services are started independently of the LLM and attacker-bot components.
+The WAF deployment uses Docker Compose.
 
-Start backend dependencies and application:
+Before starting the deployment, ensure that:
 
-```bash
-docker compose up -d postgres redis sqli
-```
+- Docker and Docker Compose are installed.
+- The repository has been cloned.
+- Local TLS certificate and private key files are available in `nginx/certs/`.
+- The custom Nginx configuration template exists at `nginx/templates/conf.d/default.conf.template`.
 
-Start the WAF:
-
-```bash
-docker compose up -d waf
-```
-
-Start Nginx:
+The deployment can be started using:
 
 ```bash
-docker compose up -d nginx
+docker compose up -d --build postgres redis sqli waf
 ```
 
-Verify service status:
+Check the container status:
 
 ```bash
 docker compose ps
 ```
 
-Verify the WAF rule engine:
+Inspect the WAF container logs:
 
 ```bash
-docker compose exec waf printenv MODSEC_RULE_ENGINE
+docker compose logs --tail=100 waf
 ```
 
-Expected current value:
+The WAF container should remain running without repeated restarts or configuration errors.
 
-```text
-On
-```
+The deployment does not require a separate Nginx container because Nginx is integrated into the WAF image.
+
+Ollama and Attacker Bot are separate supporting services and are not required for the basic WAF deployment and validation.
 
 ## 8. Functional Verification
 
-Verify internal Nginx-to-WAF connectivity:
+The following commands can be used to verify the WAF implementation.
+
+**HTTP-to-HTTPS redirection:**
 
 ```bash
-docker compose exec nginx wget -S -O- http://waf:8080/
+curl -sSI http://127.0.0.1:8080/ -H 'Host: lab.test'
 ```
 
-Verify HTTPS access through Nginx:
+Expected result: HTTP 301 redirection to the HTTPS endpoint.
+
+**HTTPS access:**
 
 ```bash
-curl -k --resolve lab.test:8443:127.0.0.1 \
-  https://lab.test:8443/
+curl -skI --resolve lab.test:8443:127.0.0.1 https://lab.test:8443/
 ```
 
-A successful normal application response indicates that the reverse proxy, WAF, and backend application are communicating.
+Expected result: Successful HTTP response from the application.
+
+The `-k` option skips certificate verification and therefore does not validate the certificate trust chain.
+
+**WAF-to-backend connectivity:**
+
+```bash
+docker compose exec waf curl -sS -o /dev/null -w 'HTTP Status: %{http_code}\n' http://sqli:8080/
+```
+
+Expected result: HTTP 200 from the backend application.
+
+**WAF container status:**
+
+```bash
+docker compose ps waf
+```
+
+Expected result: The WAF container remains running and reports a healthy status.
+
+**Audit log verification:**
+
+```bash
+docker compose logs --tail=100 waf
+```
+
+The output can be inspected for ModSecurity audit events and blocking-related log entries.
 
 ## 9. Implementation Scope
 
-This implementation covers:
+The current implementation focuses on deploying and validating an application-layer WAF using Nginx, ModSecurity v3, and OWASP CRS 3.3.10.
 
-- ModSecurity deployment with OWASP CRS.
-- Nginx TLS termination and reverse proxy integration.
-- Docker network segmentation.
-- Blocking Mode configuration.
+The implementation includes:
+
+- Integrated Nginx and ModSecurity deployment.
+- HTTPS termination and HTTP-to-HTTPS redirection.
+- Reverse proxy integration with DVPWA.
+- OWASP CRS request inspection.
+- Blocking Mode enforcement.
 - JSON audit logging.
-- Initial validation against common web application attack scenarios.
+- Docker network segmentation.
+- Initial security detection and blocking validation.
 
-Custom ModSecurity rules and LLM-based log analysis are not part of the current implementation scope.
+The implementation is intended for a controlled laboratory environment.
+
+Production deployment considerations such as certificate lifecycle management, high availability, resource scaling, log retention, monitoring, and comprehensive performance evaluation remain outside the current scope.
+
+LLM-based security log analysis is planned as a separate integration and is not part of the WAF implementation itself.
