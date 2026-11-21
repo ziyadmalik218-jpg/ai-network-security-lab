@@ -78,6 +78,7 @@ def compute():
             "param": str(r.get("param", "")),
             "payload": str(r.get("payload", ""))[:120],
             "code": str(r.get("status_code", "")),
+            "method": str(r.get("method", "")),
         })
 
     return {
@@ -124,8 +125,15 @@ SHELL = """<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'>
  .bar span{position:absolute;top:0;left:8px;font-size:11px;line-height:18px}
  .pill{color:#fff;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap}
  code.pl{color:#fca5a5;font-size:12px;word-break:break-all;white-space:pre-wrap}
- tr.flash{animation:flash 1.6s ease-out}
- @keyframes flash{0%{background:#fbb040;color:#172d45}100%{background:transparent}}
+ tr.atk td{animation:atkin .6s cubic-bezier(.15,.9,.2,1) both;animation-delay:inherit}
+ @keyframes atkin{
+  0%{opacity:0;transform:translateX(-32px);background:var(--sc);box-shadow:inset 0 0 26px -4px var(--sc)}
+  40%{opacity:1;transform:translateX(0);background:var(--sc);box-shadow:inset 0 0 26px -4px var(--sc)}
+  100%{opacity:1;background:transparent;box-shadow:none}
+ }
+ .pill{position:relative}
+ tr.atk .pill{animation:pillglow .6s ease-out both}
+ @keyframes pillglow{0%,40%{box-shadow:0 0 10px 1px var(--sc)}100%{box-shadow:none}}
  .r{text-align:right}
  footer{color:#64748b;font-size:12px;text-align:center;padding:18px}
 </style></head><body>
@@ -142,7 +150,7 @@ SHELL = """<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'>
   <div class='card'><div class='num' id='c_rate' style='color:#fbb040'>0%</div><div class='lbl'>Tingkat blokir</div></div>
  </div>
 
- <h2>Serangan terakhir <span style='color:#64748b;font-size:12px'>(terbaru di atas, dengan kilat kuning)</span></h2>
+ <h2>Serangan terakhir <span style='color:#64748b;font-size:12px'>(terbaru di atas, menggulung masuk satu per satu)</span></h2>
  <div class='toolbar'>
   <label for='pageSize'>Tampilkan</label>
   <select id='pageSize'><option value='25'>25</option><option value='50'>50</option><option value='100'>100</option></select>
@@ -179,7 +187,9 @@ function renderRecent(){const tb=document.getElementById('t_recent');tb.innerHTM
  document.getElementById('prev').disabled=(pageIndex<=0);
  document.getElementById('next').disabled=(pageIndex>=totalPages-1);
  if(!slice.length){const tr=el('tr');const td=el('td','Belum ada data serangan. Jalankan attacker_bot.py terlebih dahulu.');td.colSpan=8;td.style.textAlign='center';td.style.color='#888';tr.appendChild(td);tb.appendChild(tr);return;}
- slice.forEach(r=>{const tr=el('tr');const isNew=!seen.has(r.id);if(isNew&&!firstLoad&&pageIndex===0)tr.className='flash';
+ let nc=0;
+ slice.forEach(r=>{const tr=el('tr');const isNew=!seen.has(r.id);
+  if(isNew&&!firstLoad&&pageIndex===0){tr.className='atk';tr.style.setProperty('--sc',COLORS[r.result]||'#6b7280');tr.style.animationDelay=(Math.min(nc,20)*0.08)+'s';nc++;}
   tr.appendChild(el('td',r.time));
   const st=el('td');const pill=el('span',r.result,'pill');pill.style.background=COLORS[r.result]||'#6b7280';st.appendChild(pill);tr.appendChild(st);
   tr.appendChild(el('td',r.source));tr.appendChild(el('td',r.category));tr.appendChild(el('td',r.target));tr.appendChild(el('td',r.param));
