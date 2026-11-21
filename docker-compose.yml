@@ -180,6 +180,30 @@ services:
     networks:
       - frontend_network
 
+  waf-dashboard:
+    build:
+      context: ./waf-dashboard
+
+    container_name: lab-waf-dashboard
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8060:8060"
+
+    environment:
+      - WAF_CONTAINER=lab-waf
+      - WAF_EVENTS_FILE=/data/waf_events.jsonl
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - attack-data:/data
+
+    depends_on:
+      - waf
+
+    networks:
+      - frontend_network
 
 # ==========================================
 # DOCKER NETWORKS
