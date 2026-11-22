@@ -11,11 +11,11 @@ venv/
 !.env.example
 
 # TLS Certificates and Private Keys
-nginx/certs/*
-!nginx/certs/.gitkeep
+#nginx/certs/*
+#!nginx/certs/.gitkeep
 
 # Local Certificate Authority
-rootCA.pem
+#rootCA.pem
 rootCA-key.pem
 
 # Logs
