@@ -16,6 +16,7 @@ services:
     volumes:
       - ./nginx/certs:/etc/nginx/certs:ro
       - ./nginx/templates/conf.d/default.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
+      - ./waf-logs:/var/log/modsecurity
 
     environment:
       BACKEND: "http://sqli:8080"
@@ -23,7 +24,7 @@ services:
       SERVER_NAME: "lab.test"
       MODSEC_RULE_ENGINE: "On"
       MODSEC_AUDIT_ENGINE: "On"
-      MODSEC_AUDIT_LOG: "/dev/stdout"
+      MODSEC_AUDIT_LOG: "/var/log/modsecurity/audit.log"
       MODSEC_AUDIT_LOG_FORMAT: "JSON"
       MODSEC_AUDIT_LOG_TYPE: "Serial"
       ACCESSLOG: "/dev/stdout"

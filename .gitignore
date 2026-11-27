@@ -34,3 +34,11 @@ ollama-data/
 .DS_Store
 Thumbs.db
 
+
+# WAF daemon runtime
+waf-logs/
+detector/output/
+
+# Local backup files
+detector/daemon_stdout_backup.py
+docker-compose.yml.pre-waf-nginx
