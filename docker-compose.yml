@@ -5,7 +5,10 @@ services:
   # ========================================
 
   waf:
-    image: owasp/modsecurity-crs:3.3.10-nginx-202608131208
+    image: ai-network-defense-waf:local
+    build:
+      context: .
+      dockerfile: waf/Dockerfile.handler
     container_name: lab-waf
     restart: unless-stopped
 
@@ -17,6 +20,8 @@ services:
       - ./nginx/certs:/etc/nginx/certs:ro
       - ./nginx/templates/conf.d/default.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
       - ./waf-logs:/var/log/modsecurity
+      - ./waf/rules/zzz-ai-rules.conf:/etc/modsecurity.d/owasp-crs/rules/zzz-ai-rules.conf:ro
+      - ./defense/control:/control
 
     environment:
       BACKEND: "http://sqli:8080"
@@ -30,6 +35,8 @@ services:
       ACCESSLOG: "/dev/stdout"
       ERRORLOG: "/dev/stderr"
       BLOCKING_PARANOIA: "1"
+      MODSEC_REQ_BODY_ACCESS: "On"
+      MODSEC_AUDIT_LOG_PARTS: "ABCFHZ"
 
       SSL_PORT: "8443"
       SSL_CERT_FILE: "/etc/nginx/certs/lab.test.pem"
@@ -45,6 +52,7 @@ services:
     networks:
       - frontend_network
       - waf_app_network
+      - defense_network
 
 
   # ========================================
@@ -120,6 +128,7 @@ services:
 
     networks:
       - frontend_network
+      - defense_network
 
 
   # ========================================
@@ -140,7 +149,7 @@ services:
       - TARGET_BASE_URL=https://waf:8443
       - VERIFY_TLS=false
       - OLLAMA_URL=http://ollama:11434/api/generate
-      - OLLAMA_MODEL=qwen2.5:1.5b
+      - OLLAMA_MODEL=qwen3:4b
       - LOG_FILE=/data/attack_results.jsonl
       - UNBLOCKED_FILE=/data/unblocked_payloads.jsonl
       - DISCOVERED_FILE=/data/discovered_targets.json
@@ -206,6 +215,131 @@ services:
     networks:
       - frontend_network
 
+  # ========================================
+  # N8N DEFENSE ORCHESTRATION
+  # ========================================
+
+  n8n:
+    image: n8nio/n8n:${N8N_VERSION:-2.49.8}
+    container_name: lab-n8n
+    restart: unless-stopped
+
+    ports:
+      - "5678:5678"
+
+    environment:
+      TZ: Asia/Jakarta
+      GENERIC_TIMEZONE: Asia/Jakarta
+
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: "false"
+
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_ENCRYPTION_KEY: "${N8N_ENCRYPTION_KEY:?Required}"
+
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+      - ./waf-logs:/home/node/.n8n-files/logs/waf:ro
+      - ./detector/output:/home/node/.n8n-files/logs/detector:ro
+      - ./defense/output/candidates:/home/node/.n8n-files/candidates
+
+    networks:
+      - defense_network
+
+  # ========================================
+  # SECURITY EVENT DETECTOR
+  # ========================================
+
+  detector:
+    build:
+      context: ./detector
+
+    container_name: lab-detector
+    restart: unless-stopped
+
+    environment:
+      AUDIT_FILE: /logs/audit.log
+      EVENT_OUTPUT: /output/events.jsonl
+      CHECKPOINT_FILE: /output/checkpoint.json
+      POLL_INTERVAL: "1"
+
+    volumes:
+      - ./waf-logs:/logs:ro
+      - ./detector/output:/output
+
+    network_mode: none
+
+    depends_on:
+      - waf
+
+# ========================================
+# EVENT DELIVERY WORKER
+# ========================================
+
+  event-worker:
+    build:
+      context: ./detector
+
+    container_name: lab-event-worker
+    restart: unless-stopped
+
+    command: ["python", "-u", "delivery_worker.py"]
+
+    profiles:
+      - analysis
+
+    environment:
+      EVENT_INPUT: /events/events.jsonl
+      ANALYSIS_DB: /output/ai-analysis.db
+      REQUIRE_ANALYSIS: "true"
+
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/waf-ollama-realtime
+
+      N8N_WEBHOOK_TOKEN: "${N8N_WEBHOOK_TOKEN:?Required}"
+
+    volumes:
+      - ./detector/output:/events:ro
+      - ./defense/output:/output
+
+    networks:
+      - defense_network
+
+    depends_on:
+      - detector
+      - n8n
+
+# ==========================================
+# RULE DEPLOYER
+# ==========================================
+
+  rule-deployer:
+    build: ./defense
+    container_name: lab-rule-deployer
+    restart: unless-stopped
+
+    environment:
+      DEPLOYMENT_TOKEN: "${DEPLOYMENT_TOKEN}"
+      DEPLOYMENT_BIND: "0.0.0.0"
+
+    volumes:
+      - ./defense/output:/app/defense/output
+      - ./waf/rules:/app/waf/rules
+      - ./defense/control:/control
+
+    networks:
+      - defense_network
+
+    depends_on:
+      - waf
+
+
 # ==========================================
 # DOCKER NETWORKS
 # ==========================================
@@ -219,12 +353,11 @@ networks:
     driver: bridge
     internal: true
 
-  nginx_waf_network:
-    driver: bridge
-
   waf_app_network:
     driver: bridge
 
+  defense_network:
+    driver: bridge
 
 # ==========================================
 # DOCKER VOLUMES
@@ -235,3 +368,5 @@ volumes:
   ollama-data:
 
   attack-data:
+
+  n8n-data:
