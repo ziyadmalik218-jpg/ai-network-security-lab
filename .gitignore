@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+*.pyc
 
 # Environment
 .env
@@ -11,11 +12,11 @@ venv/
 !.env.example
 
 # TLS Certificates and Private Keys
-#nginx/certs/*
-#!nginx/certs/.gitkeep
+nginx/certs/*
+!nginx/certs/.gitkeep
 
 # Local Certificate Authority
-#rootCA.pem
+rootCA.pem
 rootCA-key.pem
 
 # Logs
@@ -25,6 +26,28 @@ logs/
 # Runtime Data
 data/
 ollama-data/
+waf-logs/
+detector/output/
+defense/output/
+defense/control/
+n8n/data/
+.deploy-state/
+
+# Generated rules
+waf/rules/zzz-ai-rules.conf
+
+# Local backups
+defense/*.back*
+detector/*.cp
+detector/*.1
+detector/*.2
+
+# Database
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
 
 # IDE
 .vscode/
@@ -42,3 +65,16 @@ detector/output/
 # Local backup files
 detector/daemon_stdout_backup.py
 docker-compose.yml.pre-waf-nginx
+
+# AI Defense Runtime
+n8n/data/
+defense/output/
+detector/output/
+waf-logs/
+
+# Unused WAF implementation
+/waf/Dockerfile.deploy
+/waf/start-handler.sh
+
+# Defense development backups
+/defense/*.back*

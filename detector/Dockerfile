@@ -1,6 +1,10 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
+
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY *.py .
-CMD ["python", "-u", "llm_analyzer.py"]
+
+COPY daemon.py .
+COPY log_parser.py .
+COPY event_filter.py .
+COPY delivery_worker.py .
+
+CMD ["python", "-u", "daemon.py"]

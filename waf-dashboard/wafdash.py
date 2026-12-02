@@ -2,10 +2,10 @@ import os, json, time, threading, html
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import docker
 
-AUDIT_FILE = os.getenv("AUDIT_FILE", "/waf-logs/audit.log")
+WAF_CONTAINER = os.getenv("WAF_CONTAINER", "lab-waf")
 EVENTS_FILE = os.getenv("WAF_EVENTS_FILE", "/data/waf_events.jsonl")
-ANALYSIS_FILE = os.getenv("ANALYSIS_FILE", "/data/waf_analysis.jsonl")
 PORT = int(os.getenv("DASH_PORT", "8060"))
 TZ_OFFSET_HOURS = int(os.getenv("TZ_OFFSET_HOURS", "7"))
 RECENT_N = int(os.getenv("RECENT_N", "500"))
@@ -66,36 +66,26 @@ def parse_line(line):
 
 
 def reader():
-    """Tail berkas audit ModSecurity, tulis event terparsir ke EVENTS_FILE."""
-    offset = None
-    print(f"[waf-dash] membaca audit {AUDIT_FILE} ...", flush=True)
+    client = docker.from_env()
     while True:
         try:
-            if not os.path.exists(AUDIT_FILE):
-                time.sleep(2); continue
-            size = os.path.getsize(AUDIT_FILE)
-            if offset is None:
-                offset = size          # mulai dari akhir: hanya event baru
-            if size < offset:
-                offset = 0             # file dirotasi / dipangkas
-            with open(AUDIT_FILE, "r", encoding="utf-8", errors="replace") as f:
-                f.seek(offset)
-                while True:
-                    start = f.tell()
-                    line = f.readline()
-                    if not line:
-                        break
-                    if not line.endswith("\n"):   # baris belum lengkap
-                        f.seek(start); break
-                    offset = f.tell()
-                    ev = parse_line(line)
+            c = client.containers.get(WAF_CONTAINER)
+        except Exception:
+            time.sleep(2); continue
+        print(f"[waf-dash] membaca log {WAF_CONTAINER} ...", flush=True)
+        try:
+            buf = b""
+            for chunk in c.logs(stream=True, follow=True, tail=0):
+                buf += chunk
+                while b"\n" in buf:
+                    raw, buf = buf.split(b"\n", 1)
+                    ev = parse_line(raw.decode("utf-8", "replace"))
                     if ev:
                         os.makedirs(os.path.dirname(EVENTS_FILE), exist_ok=True)
-                        with open(EVENTS_FILE, "a", encoding="utf-8") as out:
-                            out.write(json.dumps(ev, ensure_ascii=False) + "\n")
-            time.sleep(1)
+                        with open(EVENTS_FILE, "a", encoding="utf-8") as f:
+                            f.write(json.dumps(ev, ensure_ascii=False) + "\n")
         except Exception as e:
-            print(f"[waf-dash] error baca audit: {e}; coba lagi", flush=True)
+            print(f"[waf-dash] koneksi log putus: {e}; mencoba lagi", flush=True)
             time.sleep(2)
 
 
@@ -114,33 +104,6 @@ def load_events():
             except json.JSONDecodeError:
                 continue
     return rows
-
-
-def load_llm():
-    rows = []
-    if not os.path.exists(ANALYSIS_FILE):
-        return rows
-    with open(ANALYSIS_FILE, encoding="utf-8", errors="replace") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                a = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            an = a.get("analysis", {}) or {}
-            rows.append({
-                "ip": a.get("client_ip", ""),
-                "method": a.get("method", ""),
-                "uri": a.get("uri", ""),
-                "code": str(a.get("http_code", "")),
-                "kategori": an.get("kategori", ""),
-                "risiko": (an.get("risiko") or "").strip().capitalize(),
-                "ringkasan": an.get("ringkasan", ""),
-                "rekomendasi": an.get("rekomendasi", ""),
-            })
-    return rows[-RECENT_N:][::-1]
 
 
 def compute():
@@ -191,7 +154,6 @@ def compute():
                       for k, v in rule_count.most_common(10)],
         "top_ips": rows_from(ip_count, 8),
         "recent": recent,
-        "llm_rows": load_llm(),
     }
 
 
@@ -206,14 +168,12 @@ SHELL = """<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'>
  .dot{width:10px;height:10px;border-radius:50%;background:#1f9d55;animation:pulse 1.1s infinite}
  @keyframes pulse{0%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(1.5)}100%{opacity:1;transform:scale(1)}}
  header .upd{color:#94a3b8;font-size:12px;margin-left:auto}
- .wrap{padding:22px 28px;max-width:1120px;margin:0 auto}
+ .wrap{padding:22px 28px;max-width:1040px;margin:0 auto}
  .cards{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px}
  .card{background:#13233b;border-radius:12px;padding:18px 22px;flex:1;min-width:150px}
  .card .num{font-size:34px;font-weight:700}
  .card .lbl{color:#94a3b8;font-size:13px;margin-top:4px}
  h2{font-size:15px;color:#cbd5e1;margin:24px 0 10px}
- .sec{color:#6ee7b7;font-size:12px;text-transform:uppercase;letter-spacing:1px;margin-top:30px;border-top:1px solid #22354f;padding-top:16px}
- .sec.llm{color:#c4b5fd}
  table{width:100%;border-collapse:collapse;background:#13233b;border-radius:12px;overflow:hidden}
  th,td{padding:8px 12px;font-size:13px;border-bottom:1px solid #22354f;text-align:left;vertical-align:top}
  th{background:#1b3047;color:#94a3b8;font-weight:600}
@@ -230,12 +190,11 @@ SHELL = """<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'>
  footer{color:#64748b;font-size:12px;text-align:center;padding:18px}
 </style></head><body>
 <header>
- <h1>&#128737; WAF Defense Dashboard &mdash; ModSecurity + OWASP CRS + LLM</h1>
+ <h1>&#128737; WAF Defense Dashboard &mdash; ModSecurity + OWASP CRS</h1>
  <span class='live'><span class='dot'></span>LIVE</span>
  <span class='upd' id='upd'>menghubungkan...</span>
 </header>
 <div class='wrap'>
- <div class='sec'>Bagian 1 &mdash; Deteksi WAF Standar (OWASP CRS)</div>
  <div class='cards'>
   <div class='card'><div class='num' id='c_total'>0</div><div class='lbl'>Permintaan ditandai WAF</div></div>
   <div class='card'><div class='num' id='c_blocked' style='color:#1f9d55'>0</div><div class='lbl'>Diblokir (403)</div></div>
@@ -250,14 +209,9 @@ SHELL = """<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'>
  <table><thead><tr><th>ID Aturan</th><th>Keterangan</th><th class='r'>Jumlah</th></tr></thead><tbody id='t_rules'></tbody></table>
  <h2>IP penyerang teratas</h2>
  <table><thead><tr><th>IP sumber</th><th class='r'>Jumlah serangan</th></tr></thead><tbody id='t_ips'></tbody></table>
-
- <div class='sec llm'>Bagian 2 &mdash; Analisis Local LLM (Ollama)</div>
- <h2>Hasil analisis LLM per serangan</h2>
- <table><thead><tr><th>IP sumber</th><th>Metode</th><th>Sasaran (URI)</th><th class='r'>Kode</th><th>Kategori (LLM)</th><th>Risiko</th><th>Ringkasan</th><th>Rekomendasi</th></tr></thead><tbody id='t_llm'></tbody></table>
 </div>
 <footer id='foot'>&nbsp;</footer>
 <script>
-const RISKC={Tinggi:'#e3342f',Sedang:'#b08900',Rendah:'#1f9d55'};
 let seen=new Set(), firstLoad=true;
 function el(t,x,c){const e=document.createElement(t);if(x!==undefined)e.textContent=x;if(c)e.className=c;return e;}
 function setNum(id,v){const e=document.getElementById(id);e.textContent=v;}
@@ -279,21 +233,11 @@ function fillRecent(rows){const tb=document.getElementById('t_recent');tb.innerH
   const code=el('td');const pill=el('span',r.code,'pill');pill.style.background=r.blocked?'#1f9d55':'#b08900';code.appendChild(pill);code.className='r';tr.appendChild(code);
   tb.appendChild(tr);});
  rows.forEach(r=>seen.add(r.time+r.uri+r.rule+r.client_ip));firstLoad=false;}
-function fillLLM(rows){const tb=document.getElementById('t_llm');tb.innerHTML='';
- if(!rows.length){const tr=el('tr');const td=el('td','Belum ada analisis LLM. Jalankan llm-analyzer lalu picu serangan.');td.colSpan=8;td.style.color='#888';td.style.textAlign='center';tr.appendChild(td);tb.appendChild(tr);return;}
- rows.forEach(r=>{const tr=el('tr');
-  tr.appendChild(el('td',r.ip));tr.appendChild(el('td',r.method));
-  const u=el('td');u.appendChild(el('code',r.uri));tr.appendChild(u);
-  const c=el('td',r.code);c.className='r';tr.appendChild(c);
-  tr.appendChild(el('td',r.kategori));
-  const rk=el('td');const p=el('span',r.risiko||'-','pill');p.style.background=RISKC[r.risiko]||'#6b7280';rk.appendChild(p);tr.appendChild(rk);
-  tr.appendChild(el('td',r.ringkasan));tr.appendChild(el('td',r.rekomendasi));
-  tb.appendChild(tr);});}
 async function tick(){try{const d=await (await fetch('/api',{cache:'no-store'})).json();
   setNum('c_total',d.total);setNum('c_blocked',d.blocked);setNum('c_rate',d.block_rate+'%');setNum('c_rules',d.rules_unique);
-  fillRecent(d.recent);fillCount('t_cat',d.by_category);fillRules(d.top_rules);fillCount('t_ips',d.top_ips);fillLLM(d.llm_rows||[]);
+  fillRecent(d.recent);fillCount('t_cat',d.by_category);fillRules(d.top_rules);fillCount('t_ips',d.top_ips);
   document.getElementById('upd').textContent='diperbarui '+new Date().toLocaleTimeString('id-ID');
-  document.getElementById('foot').textContent='Bagian 1 = deteksi WAF standar (OWASP CRS) \\u00b7 Bagian 2 = analisis Local LLM';
+  document.getElementById('foot').textContent='Sumber: log audit ModSecurity (JSON) dari kontainer WAF \\u00b7 hanya dapat diakses dari laptop ini';
  }catch(e){document.getElementById('upd').textContent='menunggu data...';}}
 tick();setInterval(tick,1500);
 </script>

@@ -10,7 +10,7 @@ from payloads import BASE_PAYLOADS, VALIDATION_PATTERNS, EVASION_HINTS
 from attacker_bot import send_payload, load_targets
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://ollama:11434/api/generate")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b")
 AGENT_MEMORY_FILE = os.getenv("AGENT_MEMORY_FILE", "/data/agent_memory.jsonl")
 MAX_ITERATIONS = int(os.getenv("MAX_ITERATIONS", "5"))
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "60"))

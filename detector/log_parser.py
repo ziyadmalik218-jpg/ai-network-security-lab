@@ -16,7 +16,7 @@ def _extract_message_text(message):
     if isinstance(message, dict):
         return (
             message.get("message")
-            or message.get("details")
+            or (json.dumps(message.get("details"), ensure_ascii=False) if message.get("details") else None)
             or json.dumps(message, ensure_ascii=False)
         )
 
@@ -84,7 +84,9 @@ def parse_transaction(raw_event):
         messages = []
 
     http_status = _safe_int(response.get("http_code"))
-    is_interrupted = bool(transaction.get("is_interrupted", False))
+    is_interrupted = transaction.get("is_interrupted")
+    if type(is_interrupted) is not bool:
+        is_interrupted = None
 
     message_texts = [
         _extract_message_text(message)
@@ -115,6 +117,9 @@ def parse_transaction(raw_event):
             "rule_id": _extract_rule_id(message),
             "message": message.get("message"),
             "severity": details.get("severity"),
+            "data": details.get("data"),
+            "match": details.get("match"),
+            "details": details,
             "file": details.get("file"),
             "line_number": details.get("lineNumber"),
             "tags": details.get("tags") or [],
@@ -151,8 +156,10 @@ def parse_transaction(raw_event):
         event_type = "detected"
     elif http_status == 403:
         event_type = "http_403_unclassified"
-    else:
+    elif is_interrupted is False and http_status is not None:
         event_type = "normal"
+    else:
+        event_type = "unknown"
 
     user_agent = (
         request.get("headers", {}).get("user-agent")
@@ -180,12 +187,15 @@ def parse_transaction(raw_event):
             "hostname": request.get("hostname"),
         },
         "request": {
+            **request,
+            "body": request.get("body"),
             "method": request.get("method"),
             "uri": request.get("uri"),
             "http_version": request.get("http_version"),
             "headers": request.get("headers") or {},
         },
         "response": {
+            **response,
             "http_status": http_status,
             "headers": response.get("headers") or {},
         },
@@ -199,7 +209,10 @@ def parse_transaction(raw_event):
             "blocking_rule": blocking_rule,
         },
         "traffic_type": traffic_type,
+        "server_id": transaction.get("server_id"),
+        "audit_messages": messages,
         "producer": {
+            **producer,
             "modsecurity": producer.get("modsecurity"),
             "connector": producer.get("connector"),
             "components": producer.get("components") or [],

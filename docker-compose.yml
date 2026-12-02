@@ -5,17 +5,24 @@ services:
   # ========================================
 
   waf:
-    image: owasp/modsecurity-crs:3.3.10-nginx-202608131208
+    image: ai-network-defense-waf:local
+    build:
+      context: .
+      dockerfile: waf/Dockerfile.handler
     container_name: lab-waf
     restart: unless-stopped
+
     ports:
       - "8080:8080"
       - "8443:8443"
+
     volumes:
       - ./nginx/certs:/etc/nginx/certs:ro
       - ./nginx/templates/conf.d/default.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
       - ./waf-logs:/var/log/modsecurity
-      - ./waf/auto-learn/zzz-auto-learn.conf:/etc/modsecurity.d/owasp-crs/rules/zzz-auto-learn.conf:ro
+      - ./waf/rules/zzz-ai-rules.conf:/etc/modsecurity.d/owasp-crs/rules/zzz-ai-rules.conf:ro
+      - ./defense/control:/control
+
     environment:
       BACKEND: "http://sqli:8080"
       PORT: "8080"
@@ -28,17 +35,25 @@ services:
       ACCESSLOG: "/dev/stdout"
       ERRORLOG: "/dev/stderr"
       BLOCKING_PARANOIA: "1"
+      MODSEC_REQ_BODY_ACCESS: "On"
+      MODSEC_AUDIT_LOG_PARTS: "ABCFHZ"
+
       SSL_PORT: "8443"
       SSL_CERT_FILE: "/etc/nginx/certs/lab.test.pem"
       SSL_CERT_KEY_FILE: "/etc/nginx/certs/lab.test-key.pem"
       SSL_OCSP_STAPLING: "off"
       NGINX_ALWAYS_TLS_REDIRECT: "on"
       NGINX_PORT_IN_REDIRECT: "on"
+
+
     depends_on:
       - sqli
+
     networks:
       - frontend_network
       - waf_app_network
+      - defense_network
+
 
   # ========================================
   # DVPWA WEB APPLICATION
@@ -48,16 +63,22 @@ services:
     build:
       context: ./dvpwa
       dockerfile: Dockerfile.app
+
     container_name: lab-dvpwa
+
     restart: unless-stopped
+
     depends_on:
       - postgres
       - redis
+
     command: >
       wait-for postgres:5432 -- python run.py
+
     networks:
       - waf_app_network
       - backend_network
+
 
   # ========================================
   # POSTGRESQL DATABASE
@@ -67,10 +88,14 @@ services:
     build:
       context: ./dvpwa
       dockerfile: Dockerfile.db
+
     container_name: lab-postgres
+
     restart: unless-stopped
+
     networks:
       - backend_network
+
 
   # ========================================
   # REDIS
@@ -78,10 +103,14 @@ services:
 
   redis:
     image: redis:alpine
+
     container_name: lab-redis
+
     restart: unless-stopped
+
     networks:
       - backend_network
+
 
   # ========================================
   # OLLAMA (LOCAL LLM)
@@ -89,12 +118,18 @@ services:
 
   ollama:
     image: ollama/ollama
+
     container_name: lab-ollama
+
     restart: unless-stopped
+
     volumes:
       - ollama-data:/root/.ollama
+
     networks:
       - frontend_network
+      - defense_network
+
 
   # ========================================
   # ATTACKER BOT (BASELINE + AGENTIC AI)
@@ -103,137 +138,206 @@ services:
   attacker-bot:
     build:
       context: ./attacker
+
     container_name: lab-attacker
+
     restart: unless-stopped
+
     tty: true
+
     environment:
       - TARGET_BASE_URL=https://waf:8443
       - VERIFY_TLS=false
       - OLLAMA_URL=http://ollama:11434/api/generate
-      - OLLAMA_MODEL=qwen2.5:1.5b
+      - OLLAMA_MODEL=qwen3:4b
       - LOG_FILE=/data/attack_results.jsonl
       - UNBLOCKED_FILE=/data/unblocked_payloads.jsonl
       - DISCOVERED_FILE=/data/discovered_targets.json
       - AGENT_MEMORY_FILE=/data/agent_memory.jsonl
+
     volumes:
       - attack-data:/data
+
     depends_on:
       - waf
       - ollama
+
     networks:
       - frontend_network
 
+
   # ========================================
-  # ATTACK DASHBOARD (8050)
+  # ATTACK DASHBOARD (READ-ONLY VIEWER)
   # ========================================
 
   dashboard:
     build:
       context: ./dashboard
+
     container_name: lab-dashboard
+
     restart: unless-stopped
+
     ports:
       - "8050:8050"
+
     environment:
       - LOG_FILE=/data/attack_results.jsonl
+
     volumes:
       - attack-data:/data
+
     networks:
       - frontend_network
-
-  # ========================================
-  # WAF DASHBOARD (8060)
-  # ========================================
 
   waf-dashboard:
     build:
       context: ./waf-dashboard
+
     container_name: lab-waf-dashboard
+
     restart: unless-stopped
+
     ports:
       - "8060:8060"
+
     environment:
-      - AUDIT_FILE=/waf-logs/audit.log
-      - WAF_EVENTS_FILE=/data/waf_events.jsonl
-      - ANALYSIS_FILE=/data/waf_analysis.jsonl
-    volumes:
-      - ./waf-logs:/waf-logs:ro
-      - attack-data:/data
-    depends_on:
-      - waf
-    networks:
-      - frontend_network
-
-  # ========================================
-  # LLM ANALYZER (analisis log WAF)
-  # ========================================
-
-  llm-analyzer:
-    build:
-      context: ./detector
-    container_name: lab-llm-analyzer
-    restart: unless-stopped
-    environment:
-      - AUDIT_FILE=/waf-logs/audit.log
-      - OLLAMA_URL=http://ollama:11434/api/generate
-      - OLLAMA_MODEL=qwen2.5:1.5b
-      - ANALYSIS_FILE=/data/waf_analysis.jsonl
-    volumes:
-      - ./waf-logs:/waf-logs:ro
-      - attack-data:/data
-    depends_on:
-      - waf
-      - ollama
-    networks:
-      - frontend_network
-
-  # ========================================
-  # RULE GENERATOR (auto-learn WAF rules)
-  # ========================================
-
-  rule-generator:
-    build:
-      context: ./detector
-    container_name: lab-rule-generator
-    restart: unless-stopped
-    command: ["python", "-u", "rule_generator.py"]
-    environment:
-      - UNBLOCKED_FILE=/data/unblocked_payloads.jsonl
-      - RULES_FILE=/rules/zzz-auto-learn.conf
-      - STATE_FILE=/data/autolearn_state.json
-      - OLLAMA_URL=http://ollama:11434/api/generate
-      - OLLAMA_MODEL=qwen2.5:1.5b
       - WAF_CONTAINER=lab-waf
-      - AUTO_RELOAD=true
+      - WAF_EVENTS_FILE=/data/waf_events.jsonl
+
     volumes:
-      - ./waf/auto-learn:/rules
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - attack-data:/data
+
     depends_on:
       - waf
-      - ollama
+
     networks:
       - frontend_network
 
   # ========================================
-  # LLM ANALYSIS DASHBOARD (8070)
+  # N8N DEFENSE ORCHESTRATION
   # ========================================
 
-  llm-dashboard:
+  n8n:
+    image: n8nio/n8n:${N8N_VERSION:-2.49.8}
+    container_name: lab-n8n
+    restart: unless-stopped
+
+    ports:
+      - "5678:5678"
+
+    environment:
+      TZ: Asia/Jakarta
+      GENERIC_TIMEZONE: Asia/Jakarta
+
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: "false"
+
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_ENCRYPTION_KEY: "${N8N_ENCRYPTION_KEY:?Required}"
+
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+      - ./waf-logs:/home/node/.n8n-files/logs/waf:ro
+      - ./detector/output:/home/node/.n8n-files/logs/detector:ro
+      - ./defense/output/candidates:/home/node/.n8n-files/candidates
+
+    networks:
+      - defense_network
+
+  # ========================================
+  # SECURITY EVENT DETECTOR
+  # ========================================
+
+  detector:
     build:
       context: ./detector
-    container_name: lab-llm-dashboard
+
+    container_name: lab-detector
     restart: unless-stopped
-    command: ["python", "-u", "analysis_dashboard.py"]
+
     environment:
-      - ANALYSIS_FILE=/data/waf_analysis.jsonl
-      - PORT=8070
-    ports:
-      - "8070:8070"
+      AUDIT_FILE: /logs/audit.log
+      EVENT_OUTPUT: /output/events.jsonl
+      CHECKPOINT_FILE: /output/checkpoint.json
+      POLL_INTERVAL: "1"
+
     volumes:
-      - attack-data:/data
+      - ./waf-logs:/logs:ro
+      - ./detector/output:/output
+
+    network_mode: none
+
+    depends_on:
+      - waf
+
+# ========================================
+# EVENT DELIVERY WORKER
+# ========================================
+
+  event-worker:
+    build:
+      context: ./detector
+
+    container_name: lab-event-worker
+    restart: unless-stopped
+
+    command: ["python", "-u", "delivery_worker.py"]
+
+    profiles:
+      - analysis
+
+    environment:
+      EVENT_INPUT: /events/events.jsonl
+      ANALYSIS_DB: /output/ai-analysis.db
+      REQUIRE_ANALYSIS: "true"
+
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/waf-ollama-realtime
+
+      N8N_WEBHOOK_TOKEN: "${N8N_WEBHOOK_TOKEN:?Required}"
+
+    volumes:
+      - ./detector/output:/events:ro
+      - ./defense/output:/output
+
     networks:
-      - frontend_network
+      - defense_network
+
+    depends_on:
+      - detector
+      - n8n
+
+# ==========================================
+# RULE DEPLOYER
+# ==========================================
+
+  rule-deployer:
+    build: ./defense
+    container_name: lab-rule-deployer
+    restart: unless-stopped
+
+    environment:
+      DEPLOYMENT_TOKEN: "${DEPLOYMENT_TOKEN}"
+      DEPLOYMENT_BIND: "0.0.0.0"
+
+    volumes:
+      - ./defense/output:/app/defense/output
+      - ./waf/rules:/app/waf/rules
+      - ./defense/control:/control
+
+    networks:
+      - defense_network
+
+    depends_on:
+      - waf
 
 
 # ==========================================
@@ -249,12 +353,11 @@ networks:
     driver: bridge
     internal: true
 
-  nginx_waf_network:
-    driver: bridge
-
   waf_app_network:
     driver: bridge
 
+  defense_network:
+    driver: bridge
 
 # ==========================================
 # DOCKER VOLUMES
@@ -265,3 +368,5 @@ volumes:
   ollama-data:
 
   attack-data:
+
+  n8n-data:

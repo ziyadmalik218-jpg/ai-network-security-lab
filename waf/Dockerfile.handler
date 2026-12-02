@@ -1,0 +1,12 @@
+FROM owasp/modsecurity-crs:3.3.10-nginx-202608131208
+
+USER root
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY defense/deploy_rule.py /opt/waf-handler/deploy_rule.py
+COPY --chmod=755 waf/start-rule-handler.sh /docker-entrypoint.d/99-start-rule-handler.sh
+
+USER nginx
